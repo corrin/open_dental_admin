@@ -2,7 +2,7 @@ import pickle
 import os.path
 from whatsmyip.ip import get_ip
 from whatsmyip.providers import GoogleDnsProvider  # Or any other provider
-from oauth2client.service_account import ServiceAccountCredentials
+from google.oauth2 import service_account
 
 from googleapiclient.discovery import build
 #from google_auth_oauthlib.flow import InstalledAppFlow
@@ -12,27 +12,35 @@ import os
 import sys
 import pendulum
 from datetime import timedelta
-import sendgrid
-from sendgrid.helpers.mail import *
+#import sendgrid
+#from sendgrid.helpers.mail import *
 import logging
+
+# From gmail sample
+from googleapiclient.discovery import build
+from google_auth_oauthlib.flow import InstalledAppFlow
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+
 
 # If modifying these scopes, delete the file token.pickle.
 massey_smiles_ip = "222.154.227.154"  # Real
 # massey_smiles_ip = "101.98.38.163" # Home
 
 SCOPES = ['https://www.googleapis.com/auth/drive.metadata.readonly', 'https://www.googleapis.com/auth/gmail.readonly']
-sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
-from_email = Email("admin@massey-smiles.co.nz")
-to_email = To("admin@massey-smiles.co.nz")
+# sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
+#from_email = Email("admin@massey-smiles.co.nz")
+#to_email = To("admin@massey-smiles.co.nz")
 
 
 def send_email(email_subject, email_content):
     """Sends an email to admin@massey-smiles.co.nz"""
-    the_mail = Mail(from_email, to_email, email_subject, email_content)
-    response = sg.client.mail.send.post(request_body=the_mail.get())
-    if response.status_code != 202:
-        logging.error("Failure sending email")
-        sys.exit("Failure sending email")
+    return # Not implemented since change from Sendgrid to Gmail
+    # the_mail = Mail(from_email, to_email, email_subject, email_content)
+    # response = sg.client.mail.send.post(request_body=the_mail.get())
+    # if response.status_code != 202:
+    #     logging.error("Failure sending email")
+    #     sys.exit("Failure sending email")
 
 
 def main():
@@ -50,7 +58,7 @@ def main():
     #    with open('token.pickle', 'rb') as token:
     #        creds = pickle.load(token)
     # If there are no (valid) credentials available, let the user log in.
-    creds = ServiceAccountCredentials.from_json_keyfile_name('masseyadmin-sa.json', scopes=SCOPES)
+    creds = service_account.Credentials.from_service_account_file('masseyadmin-sa.json', scopes=SCOPES)
 
     #    if not creds or not creds.valid:
 #         if creds and creds.expired and creds.refresh_token:

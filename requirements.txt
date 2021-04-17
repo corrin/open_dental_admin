@@ -1,4 +1,5 @@
 google-api-python-client
 whatsmyip
-oauth2client
+google-auth-oauthlib
 pendulum
+google-auth-httplib2
