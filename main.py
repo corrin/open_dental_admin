@@ -74,7 +74,7 @@ def send_email(email_subject, email_content):
     try:
         delegated_credentials = credentials.with_subject(message["from"])
 
-        service = discovery.build("gmail", "v1", credentials=delegated_credentials)
+        service = discovery.build("gmail", "v1", credentials=delegated_credentials, cache_discovery=False)
 
         message = (
             service.users().messages().send(userId=message["from"], body=body).execute()
