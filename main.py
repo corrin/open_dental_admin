@@ -23,8 +23,8 @@ from email.mime.text import MIMEText
 from apiclient import errors
 from apiclient import discovery
 
-env = "HOME"
-# env = "PROD"
+# env = "HOME"
+env = "PROD"
 if env == "PROD":
     massey_smiles_ip = "222.154.227.154"
 else:
