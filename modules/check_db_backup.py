@@ -1,0 +1,50 @@
+from modules.google_utils import get_google_service, send_email
+import pendulum
+import re
+import logging
+
+
+def check_backup_status():
+    """Check Google Drive for backup and return True if recent, False otherwise."""
+    google_drive_service = get_google_service("drive")  # Use the initialized Drive service
+
+    # Query Google Drive for database backups
+    items = google_drive_service.files().list().execute().get('files', [])
+    if not items:
+        logging.warning("No files found on Google Drive.")
+        return False
+
+    # Look for OpenDental backup files and check if they're recent
+    for item in items:
+        logging.info(item["name"])
+        res = re.match(r"opendental_(\d+).zip", item["name"])
+        if res is not None:
+            string_time = res.group(1)
+            true_time = pendulum.from_format(string_time, "YYYYMMDDhhmmss")
+            now = pendulum.now("UTC")
+            delta_time = now - true_time
+
+            # Return True if the backup is recent (within 26 hours)
+            if delta_time < pendulum.duration(hours=26):
+                return True
+
+    logging.warning("Google Drive backups are out of date.")
+    return False
+
+
+def send_backup_status_email(success, debug=False):
+    """Send an email about the backup status."""
+    subject = "Success - Sync to Google Drive" if success else "FAILURE - Sync to Google Drive"
+    content = f"The most recent sync to Google Drive {'succeeded' if success else 'failed'}."
+
+    # Send the backup status email using the Gmail service
+    send_email(
+        email_subject=subject,
+        email_content=content,
+        debug_mode=debug
+    )
+
+def process_backup_check(debug=False):
+    """Wrapper function that checks the backup status and sends an email."""
+    success = check_backup_status()
+    send_backup_status_email(success, debug)

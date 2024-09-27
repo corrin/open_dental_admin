@@ -1,6 +1,9 @@
-google-api-python-client
+google-api-python-client~=2.147.0
 whatsmyip
 google-auth-oauthlib
-pendulum
+pendulum~=3.0.0
 google-auth-httplib2
 google-auth
+mysql-connector-python
+
+protobuf~=5.28.2

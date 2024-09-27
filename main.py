@@ -1,147 +1,68 @@
-# import pickle
-# import os.path
-import base64
-
-from whatsmyip.ip import get_ip
-from whatsmyip.providers import GoogleDnsProvider  # Or any other provider
-from google.oauth2.service_account import Credentials
-
-from googleapiclient.discovery import build
-
-import re
-
-import sys
+import argparse
+import os
+import tempfile
 import pendulum
-from datetime import timedelta
 
-import logging
+from modules.check_db_backup import process_backup_check
+from modules.calendar_sync import sync_calendar
+from modules.config import we_are_in_production
+from modules.google_utils import initialize_google_services  # Initialize all services
+from modules.db_utils import connect_to_database
 
-# From gmail sample
-from google.auth.transport.requests import Request
-
-from email.mime.text import MIMEText
-from apiclient import errors
-from apiclient import discovery
-
-# env = "HOME"
-env = "PROD"
-if env == "PROD":
-    massey_smiles_ip = "222.154.227.154"
-else:
-    massey_smiles_ip = "101.98.38.163"
-
-SCOPES = [
-    "https://www.googleapis.com/auth/drive.metadata.readonly",
-    "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/gmail.send",
-    "https://www.googleapis.com/auth/gmail.compose",
-]
-credentials = None
+LAST_DB_CHECK_FILE = os.path.join(tempfile.gettempdir(), "massey_smiles_admin_last_db_check.txt")
 
 
-def get_credentials():
-    global credentials
-    if not credentials or not credentials.valid:
-        if credentials and credentials.expired and credentials.refresh_token:
-            credentials.refresh(Request())
-        else:
-            credentials = Credentials.from_service_account_file(
-                "masseyadmin-sa.json", scopes=SCOPES
-            )
-            request = Request()
-            credentials.refresh(request)
-    assert credentials
-    assert credentials.valid
+def should_check_db_backup():
+    """Check if the database backup should be checked. Only check after 8 PM and once per day."""
+    now = pendulum.now("UTC")
 
+    # Ensure the check is only performed after 8 PM
+    if now.hour < 20:
+        return False
 
-def send_email(email_subject, email_content):
-    """Sends an email to admin@massey-smiles.co.nz"""
-    global credentials
-    global env
-    get_credentials()
-    # http = credentials.authorize(httplib2.Http())
-    message = MIMEText(email_content)
-    message["to"] = "admin@massey-smiles.co.nz"
-    message["from"] = "admin@massey-smiles.co.nz"
-    if env == "PROD":
-        message["subject"] = email_subject
-    else:
-        message["subject"] = f"Testing: {email_subject}"
-    raw = base64.urlsafe_b64encode(message.as_bytes())
-    raw = raw.decode()
-    body = {"raw": raw}
+    # Check if the last backup check file exists
+    if os.path.exists(LAST_DB_CHECK_FILE):
+        # Get the last modification time of the file
+        last_modification_time = pendulum.from_timestamp(os.path.getmtime(LAST_DB_CHECK_FILE))
 
-    try:
-        delegated_credentials = credentials.with_subject(message["from"])
+        # If the last modification was today, don't check again
+        if last_modification_time.is_same_day(now):
+            return False
 
-        service = discovery.build("gmail", "v1", credentials=delegated_credentials, cache_discovery=False)
+    # Update the file's modification time to now (touch the file)
+    with open(LAST_DB_CHECK_FILE, "w") as f:
+        pass  # Just updating the modification time, no need to write anything
 
-        message = (
-            service.users().messages().send(userId=message["from"], body=body).execute()
-        )
-        print(f"Message Id: {message['id']}")
-    except errors.HttpError as error:
-        print(f"An unexpected error occurred: {error}")
-
-    return
+    return True
 
 
 def main():
-    """Checks how recently Google Drive got an opendental.zip file.
-    Error if > 26 hours
-    """
+    RUN_CALENDAR_SYNC = False
+    RUN_DB_BACKUP_CHECK = False
+    debug_mode = not we_are_in_production()
 
-    ip = get_ip(GoogleDnsProvider)
-    print(ip)
-    if ip != massey_smiles_ip:
-        logging.info("Not running in production")
-        sys.exit("Not running in production")
+    parser = argparse.ArgumentParser(description="Massey Smiles Utility")
+    parser.add_argument('--action', choices=['sync', 'backup'], help='Choose the action to perform')
+    args = parser.parse_args()
 
-    global credentials
-    get_credentials()
-
-    service = build("drive", "v3", credentials=credentials)
-
-    # Call the Drive v3 API
-    results = (
-        service.files()
-        .list(
-            pageSize=10,
-            orderBy="createdTime desc",
-            q="mimeType='application/zip'",
-            fields="nextPageToken, files(id, name)",
-        )
-        .execute()
-    )
-    items = results.get("files", [])
-
-    if not items:
-        email_subject = "FAILURE - No files on Google Drive!?"
-        email_content = "We could not find any database backups on Google Drive"
-        send_email(email_subject=email_subject, email_content=email_content)
+    # Set the flags based on the argument or default behavior
+    if args.action == 'sync':
+        RUN_CALENDAR_SYNC = True
+    elif args.action == 'backup':
+        RUN_DB_BACKUP_CHECK = True
     else:
-        for item in items:
-            logging.info(item["name"])
-            # print(u'{0} ({1})'.format(item['name'], item['id']))
-            res = re.match(r"opendental_(\d+).zip", item["name"])
-            if res is not None:
-                string_time = res.group(1)
-                true_time = pendulum.from_format(string_time, "YYYYMMDDhhmmss")
-                now = pendulum.now("UTC")
-                diff_time = now - true_time
-                delta_time = diff_time.as_timedelta()
-                if delta_time < timedelta(hours=26):
-                    email_subject = "Success - Sync to Google Drive"
-                    email_content = (
-                        "The most recent sync to google drive appears to have succeeded"
-                    )
-                    send_email(email_subject=email_subject, email_content=email_content)
-                    return
-        email_subject = "FAILURE - Sync to Google Drive"
-        email_content = "The most recent sync to google drive appears to have failed"
-        send_email(email_subject=email_subject, email_content=email_content)
-        logging.warning("Google Drive is out of date")
-    sys.exit("Google Drive is out of date")
+        # If no argument is passed, run calendar sync by default
+        RUN_CALENDAR_SYNC = True
+        RUN_DB_BACKUP_CHECK = should_check_db_backup()
+
+    initialize_google_services()  # Initialize Google credentials and services
+    connect_to_database()  # Initialize the database connection
+
+    if RUN_CALENDAR_SYNC:
+        sync_calendar(debug_mode)
+
+    if RUN_DB_BACKUP_CHECK:
+        process_backup_check(debug_mode)
 
 
 if __name__ == "__main__":
