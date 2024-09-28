@@ -1,11 +1,13 @@
 from google.oauth2 import service_account
-from googleapiclient import errors, discovery # type: ignore
-from googleapiclient.discovery import build # type: ignore
+from googleapiclient import errors, discovery  # type: ignore
+from googleapiclient.discovery import build  # type: ignore
 from google.auth.transport.requests import Request
 from email.mime.text import MIMEText
 import base64
 import logging
 import warnings
+
+from modules.config import GOOGLE_SCOPES
 
 warnings.filterwarnings("ignore", message="file_cache is only supported")
 
@@ -15,20 +17,15 @@ _email_service = None
 _calendar_service = None
 _credentials = None
 
-SCOPES = [
-    "https://www.googleapis.com/auth/calendar",
-    "https://www.googleapis.com/auth/drive",
-    "https://www.googleapis.com/auth/gmail.send",
-    "https://www.googleapis.com/auth/gmail.compose"
-]
-
 
 def initialize_google_credentials(credentials_file="google_credentials.json"):
     """Initialize Google credentials, store them globally, and ensure they are valid."""
     global _credentials
     if _credentials is None:
         try:
-            _credentials = service_account.Credentials.from_service_account_file(credentials_file, scopes=SCOPES)
+            _credentials = service_account.Credentials.from_service_account_file(credentials_file,
+                                                                                 scopes=GOOGLE_SCOPES,
+                                                                                 subject='admin@massey-smiles.co.nz')
             logging.info("Google credentials loaded.")
         except Exception as e:
             logging.error(f"Failed to load credentials: {e}")
@@ -46,6 +43,7 @@ def initialize_google_credentials(credentials_file="google_credentials.json"):
         except Exception as e:
             logging.error(f"Failed to refresh credentials: {e}")
             raise
+
 
 def initialize_google_services():
     """Initialize Google services by first initializing credentials and then setting global services."""
@@ -78,6 +76,7 @@ def initialize_google_services():
             logging.error(f"Failed to initialize Gmail service: {e}")
             raise
 
+
 def get_google_service(service_name):
     """Return the globally initialized service based on the name."""
     if service_name == "drive":
@@ -94,6 +93,7 @@ def get_google_service(service_name):
         return _calendar_service
     else:
         raise ValueError(f"Unknown service: {service_name}")
+
 
 def send_email(email_subject, email_content, debug_mode=False):
     """Sends an email to the appropriate recipient based on debug mode."""
@@ -113,7 +113,7 @@ def send_email(email_subject, email_content, debug_mode=False):
     body = {"raw": raw}
 
     try:
-        message = email_service.users().messages().send(userId=message["from"], body=body).execute()
+        message = email_service.users().messages().send(userId=message["From"], body=body).execute()
         logging.info(f"Email sent: {message['id']}")
     except errors.HttpError as error:
         logging.error(f"An error occurred while sending email: {error}")

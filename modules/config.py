@@ -15,7 +15,12 @@ MASSEY_SMILES_IP = {
     "TEST": "101.98.38.163"
 }
 
-
+GOOGLE_SCOPES = [
+    "https://www.googleapis.com/auth/calendar",
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/gmail.send",
+    "https://www.googleapis.com/auth/gmail.compose"
+]
 
 CALENDAR_IDS = [
     ("Andrea's Appointments", "1", "c_3t0vspg3kidn0amacrmauhfp84@group.calendar.google.com"),
