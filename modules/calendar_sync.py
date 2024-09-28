@@ -74,7 +74,7 @@ class Appointment:
         return False
 
 
-def get_od_appointments(operatory: str) -> Dict[str, Appointment]:
+def get_od_appointments(operatory_key: str, od_identifier: str, gc_calendar_id: str) -> Dict[str, Appointment]:
     """Retrieve OpenDental appointments for the specified operatory."""
     db_conn, db_cursor = connect_to_database()  # Using the correct connection method you provided
 
@@ -87,7 +87,7 @@ def get_od_appointments(operatory: str) -> Dict[str, Appointment]:
     """
 
     try:
-        db_cursor.execute(query, (operatory,))
+        db_cursor.execute(query, (od_identifier,))
         appointments = db_cursor.fetchall()
     except Exception as e:
         logging.error(f"Error executing query: {e}")
@@ -105,17 +105,24 @@ def get_od_appointments(operatory: str) -> Dict[str, Appointment]:
 
         # Create the Appointment object
         appt = Appointment(
-            fname=fname, lname=lname, apt_num=apt_num,
-            location=f"Surgery {operatory}", start_time=od_appt_start_time_local, end_time=od_appt_end_time_local,
-            home_phone=home_phone, work_phone=work_phone, mob_phone=mob_phone,
-            email=email, procedures=procedures, new_patient=new_patient
+            fname=fname.strip() if fname else '',
+            lname=lname.strip() if lname else '',
+            apt_num=str(apt_num),
+            location=f"Surgery {operatory}",
+            start_time=od_appt_start_time_local,
+            end_time=od_appt_end_time_local,
+            home_phone=home_phone.strip() if home_phone else None,
+            work_phone=work_phone.strip() if work_phone else None,
+            mob_phone=mob_phone.strip() if mob_phone else None,
+            email=email.strip() if email else None,
+            procedures=procedures.strip() if procedures else None,
         )
         od_appointments[apt_num] = appt
 
     return od_appointments
 
 
-def get_google_appointments(calendar_id):
+def get_google_appointments(operatory_key, od_identifier, gc_calendar_id):
     """Retrieve Google Calendar appointments for the specified calendar."""
     google_calendar_service = get_google_service("calendar")
 
@@ -124,7 +131,7 @@ def get_google_appointments(calendar_id):
         # Create a request to list events from Google Calendar
         now = pendulum.now("UTC").isoformat()
         events_result = google_calendar_service.events().list(
-            calendarId=calendar_id,
+            calendarId=gc_calendar_id,
             timeMin=now,
             maxResults=50000,
             singleEvents=True,
@@ -134,7 +141,7 @@ def get_google_appointments(calendar_id):
 
         events = events_result.get('items', [])
 
-        logging.info(f"Upcoming events: {len(events)}")
+        logging.info(f"Staff: {operatory_key} Upcoming events: {len(events)}")
 
         for event in events:
             if event['summary'].startswith("#OD:"):
@@ -180,7 +187,7 @@ def handle_sync(operatory, gc_appointments, od_appointments, gc_calendar_id, goo
 
     # Check data consistency
     if len(od_appointments) < 20 or len(od_appointments) > 5000:
-        logging.error(f"Suspicious number of appointments from Open Dental: {len(od_appointments)}")
+        logging.error(f"Staff: {operatory}, Suspicious number of appointments from Open Dental: {len(od_appointments)}")
         return
 
     # Prepare sets for creation and deletion
@@ -193,8 +200,8 @@ def handle_sync(operatory, gc_appointments, od_appointments, gc_calendar_id, goo
     # Determine appointments to create in GC
     appts_to_create = od_appt_hashes - gc_appt_hashes  # Exists in OD but not in GC
 
-    logging.info(f"Creating {len(appts_to_create)} events")
-    logging.info(f"Deleting {len(appts_to_delete)} events")
+    logging.info(f"Creating {len(appts_to_create)} events for staff {operatory}")
+    logging.info(f"Deleting {len(appts_to_delete)} events for staff {operatory}")
 
 
     appointments_to_delete = [gc_appt for gc_appt in gc_appointments.values() if hash(gc_appt) in appts_to_delete]
@@ -242,9 +249,14 @@ def create_appointments(appts_to_create, gc_calendar_id, google_calendar_service
 def sync_calendar(debug_mode=False):
     """Sync appointments with Google Calendar."""
     for operatory_key, od_identifier, gc_calendar_id in CALENDAR_IDS:
-        # Get OpenDental and Google Calendar appointments
-        od_appts = get_od_appointments(od_identifier)
-        gc_appts = get_google_appointments(gc_calendar_id)
+        # operatory_key = "Andrea's Appointments"
+        # od_identifier = 1
+        # gc_calendar_id = "c_3t0vspg3kidn0amacrmauhfp84..."
 
-        # Sync the appointments between OpenDental and Google Calendar
-        handle_sync(operatory_key, gc_appts, od_appts, gc_calendar_id, dry_run=debug_mode)
+        if od_identifier == od_identifier: # Alternately != 'Unused':
+            # Get OpenDental and Google Calendar appointments
+            od_appts = get_od_appointments(operatory_key, od_identifier, gc_calendar_id)
+            gc_appts = get_google_appointments(operatory_key, od_identifier, gc_calendar_id)
+
+            # Sync the appointments between OpenDental and Google Calendar
+            handle_sync(operatory_key, gc_appts, od_appts, gc_calendar_id, dry_run=debug_mode)

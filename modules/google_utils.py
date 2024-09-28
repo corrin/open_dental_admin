@@ -5,6 +5,9 @@ from google.auth.transport.requests import Request
 from email.mime.text import MIMEText
 import base64
 import logging
+import warnings
+
+warnings.filterwarnings("ignore", message="file_cache is only supported")
 
 # Global variables to store the service instances and credentials
 _drive_service = None
@@ -95,22 +98,22 @@ def get_google_service(service_name):
 def send_email(email_subject, email_content, debug_mode=False):
     """Sends an email to the appropriate recipient based on debug mode."""
     email_service = get_google_service("gmail")  # Use the initialized Gmail service
-    message = MIMEText(email_content)
+    message = MIMEText(email_content, _charset="utf-8")
 
     if debug_mode:
-        message["to"] = "lakeland@gmail.com"
-        message["subject"] = f"Testing: {email_subject}"
+        message["To"] = "lakeland@gmail.com"
+        message["Subject"] = f"Testing: {email_subject}"
     else:
-        message["to"] = "admin@massey-smiles.co.nz"
-        message["subject"] = email_subject
+        message["To"] = "admin@massey-smiles.co.nz"
+        message["Subject"] = email_subject
 
-    message["from"] = "admin@massey-smiles.co.nz"
+    message["From"] = "admin@massey-smiles.co.nz"
 
     raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
     body = {"raw": raw}
 
     try:
-        message = email_service.users().messages().send(userId="me", body=body).execute()
+        message = email_service.users().messages().send(userId=message["from"], body=body).execute()
         logging.info(f"Email sent: {message['id']}")
     except errors.HttpError as error:
         logging.error(f"An error occurred while sending email: {error}")
