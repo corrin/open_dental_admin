@@ -1,7 +1,7 @@
 # config.py
 
-from whatsmyip.ip import get_ip
-from whatsmyip.providers import GoogleDnsProvider
+from whatsmyip.ip import get_ip # type: ignore
+from whatsmyip.providers import GoogleDnsProvider # type: ignore
 
 # Environment configuration
 ENV = "PROD"

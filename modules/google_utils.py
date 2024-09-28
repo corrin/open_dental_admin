@@ -1,9 +1,9 @@
 from google.oauth2 import service_account
-from googleapiclient.discovery import build
+from googleapiclient import errors, discovery # type: ignore
+from googleapiclient.discovery import build # type: ignore
 from google.auth.transport.requests import Request
 from email.mime.text import MIMEText
 import base64
-from googleapiclient import errors, discovery
 import logging
 
 # Global variables to store the service instances and credentials
@@ -14,10 +14,7 @@ _credentials = None
 
 SCOPES = [
     "https://www.googleapis.com/auth/calendar",
-    "https://www.googleapis.com/auth/calendar.events",
-    "https://www.googleapis.com/auth/calendar.readonly",
-    "https://www.googleapis.com/auth/drive",  # Full Drive read/write access
-    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/drive",
     "https://www.googleapis.com/auth/gmail.send",
     "https://www.googleapis.com/auth/gmail.compose"
 ]
