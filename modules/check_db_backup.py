@@ -33,17 +33,6 @@ def check_backup_is_recent():
     return False
 
 
-def send_backup_status_email(success, debug=False):
-    """Send an email about the backup status."""
-    subject = "Success - Sync to Google Drive" if success else "FAILURE - Sync to Google Drive"
-    content = f"The most recent sync to Google Drive {'succeeded' if success else 'failed'}."
-
-    # Send the backup status email using the Gmail service
-    send_email(
-        email_subject=subject,
-        email_content=content,
-        debug_mode=debug
-    )
 
 def process_backup_check(debug=False):
     """Wrapper function that checks the backup status and sends an email."""
@@ -52,5 +41,3 @@ def process_backup_check(debug=False):
         logging.info("Backup check succeeded.")
     else:
         logging.error("Backup check failed.")
-
-    send_backup_status_email(success, debug)

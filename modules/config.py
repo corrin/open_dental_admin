@@ -25,7 +25,7 @@ GOOGLE_SCOPES = [
 CALENDAR_IDS = [
     ("Andrea's Appointments", "1", "c_3t0vspg3kidn0amacrmauhfp84@group.calendar.google.com"),
     ("Rebecca's Appointments", "2", "massey-smiles.co.nz_nk3lhedm7e777okbu847n68hkg@group.calendar.google.com"),
-    ("Miriam's Appointments", "3", "c_e2e2c60bef1073e8caae3645673807907f49b36d813521877d7ac8a697637ef8@group.calendar.google.com")
+    ("Mariam's Appointments", "3", "c_e2e2c60bef1073e8caae3645673807907f49b36d813521877d7ac8a697637ef8@group.calendar.google.com")
 ]
 
 def we_are_in_production():
@@ -52,17 +52,22 @@ def initialise_logger():
     logging.info("Logger initialized and ready to log.")
 
 
+def extract_last_success_time(search_string):
+    """
+    Extracts the datetime of the last occurrence of a specific log entry from the log file.
 
-def extract_last_backup_success_time():
-    """Extracts the datetime of the last successful backup from the log file."""
+    :param search_string: The string to search for in the log file (e.g., "Backup check succeeded" or "Email sent:").
+    :return: The datetime of the last occurrence, or None if not found.
+    """
     with open(LOG_FILE_NAME, "r") as f:
         lines = f.readlines()
 
     for line in reversed(lines):  # Read the file in reverse to find the latest success
-        if "Backup check succeeded" in line:
+        if search_string in line:
             # Extract the timestamp from the log line
             log_time_str = line.split(" - ")[0]  # Assuming the timestamp is the first part
             log_time = pendulum.parse(log_time_str)  # Parse it into a pendulum datetime
             return log_time
 
-    return None  # Return None if no success log was found
+    return pendulum.datetime(1900, 1, 1)  # Return 1900-01-01 if no matching log entry was found
+

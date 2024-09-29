@@ -10,6 +10,7 @@ import warnings
 from modules.config import GOOGLE_SCOPES
 
 warnings.filterwarnings("ignore", message="file_cache is only supported")
+logging.getLogger("googleapiclient.discovery_cache").setLevel(logging.ERROR)
 
 # Global variables to store the service instances and credentials
 _drive_service = None
@@ -26,7 +27,7 @@ def initialize_google_credentials(credentials_file="google_credentials.json"):
             _credentials = service_account.Credentials.from_service_account_file(credentials_file,
                                                                                  scopes=GOOGLE_SCOPES,
                                                                                  subject='admin@massey-smiles.co.nz')
-            logging.info("Google credentials loaded.")
+            logging.debug("Google credentials loaded.")
         except Exception as e:
             logging.error(f"Failed to load credentials: {e}")
             raise
@@ -36,7 +37,7 @@ def initialize_google_credentials(credentials_file="google_credentials.json"):
         try:
             _credentials.refresh(Request())  # Perform refresh API call to ensure validity
             if _credentials.valid:  # Check again if the refresh was successful
-                logging.info("Google credentials refreshed and validated.")
+                logging.debug("Google credentials refreshed and validated.")
             else:
                 logging.error("Google credentials are still not valid after refresh.")
                 raise Exception("Credentials refresh failed.")
@@ -55,7 +56,7 @@ def initialize_google_services():
             _drive_service = build("drive", "v3", credentials=_credentials)
             # Perform a dummy API call to check if the service is functioning
             _drive_service.files().list().execute()
-            logging.info("Google Drive service initialized and validated.")
+            logging.debug("Google Drive service initialized and validated.")
         except Exception as e:
             logging.error(f"Failed to initialize Google Drive service: {e}")
             raise
@@ -63,7 +64,7 @@ def initialize_google_services():
     if _calendar_service is None:
         try:
             _calendar_service = build("calendar", "v3", credentials=_credentials)
-            logging.info("Google Calendar service initialized.")
+            logging.debug("Google Calendar service initialized.")
         except Exception as e:
             logging.error(f"Failed to initialize Google Calendar service: {e}")
             raise
@@ -71,7 +72,7 @@ def initialize_google_services():
     if _email_service is None:
         try:
             _email_service = build("gmail", "v1", credentials=_credentials)
-            logging.info("Gmail service initialized.")
+            logging.debug("Gmail service initialized.")
         except Exception as e:
             logging.error(f"Failed to initialize Gmail service: {e}")
             raise
@@ -98,8 +99,11 @@ def get_google_service(service_name):
 def send_email(email_subject, email_content, debug_mode=False):
     """Sends an email to the appropriate recipient based on debug mode."""
     email_service = get_google_service("gmail")  # Use the initialized Gmail service
-    message = MIMEText(email_content, _charset="utf-8")
 
+    # Create the email message as HTML
+    message = MIMEText(email_content, "html", _charset="utf-8")
+
+    # Set email headers
     if debug_mode:
         message["To"] = "lakeland@gmail.com"
         message["Subject"] = f"Testing: {email_subject}"
@@ -109,11 +113,13 @@ def send_email(email_subject, email_content, debug_mode=False):
 
     message["From"] = "admin@massey-smiles.co.nz"
 
+    # Base64-encode the email
     raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
     body = {"raw": raw}
 
+    # Send the email via the Gmail API
     try:
-        message = email_service.users().messages().send(userId=message["From"], body=body).execute()
-        logging.info(f"Email sent: {message['id']}")
+        sent_message = email_service.users().messages().send(userId="me", body=body).execute()
+        logging.info(f"Email sent: {sent_message['id']}")
     except errors.HttpError as error:
         logging.error(f"An error occurred while sending email: {error}")

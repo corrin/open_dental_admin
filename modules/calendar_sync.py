@@ -187,7 +187,7 @@ def handle_sync(operatory, gc_appointments, od_appointments, gc_calendar_id, goo
 
     # Check data consistency
     if len(od_appointments) < 20 or len(od_appointments) > 5000:
-        logging.error(f"Staff: {operatory}, Suspicious number of appointments from Open Dental: {len(od_appointments)}")
+        logging.error(f"{operatory}, Suspicious number of appointments from Open Dental: {len(od_appointments)}")
         return
 
     # Prepare sets for creation and deletion
@@ -200,8 +200,8 @@ def handle_sync(operatory, gc_appointments, od_appointments, gc_calendar_id, goo
     # Determine appointments to create in GC
     appts_to_create = od_appt_hashes - gc_appt_hashes  # Exists in OD but not in GC
 
-    logging.info(f"Creating {len(appts_to_create)} events for staff {operatory}")
-    logging.info(f"Deleting {len(appts_to_delete)} events for staff {operatory}")
+    logging.info(f"Creating {len(appts_to_create)} events for {operatory}")
+    logging.info(f"Deleting {len(appts_to_delete)} events for {operatory}")
 
 
     appointments_to_delete = [gc_appt for gc_appt in gc_appointments.values() if hash(gc_appt) in appts_to_delete]
@@ -253,10 +253,14 @@ def sync_calendar(debug_mode=False):
         # od_identifier = 1
         # gc_calendar_id = "c_3t0vspg3kidn0amacrmauhfp84..."
 
-        if od_identifier == od_identifier: # Alternately != 'Unused':
-            # Get OpenDental and Google Calendar appointments
-            od_appts = get_od_appointments(operatory_key, od_identifier, gc_calendar_id)
-            gc_appts = get_google_appointments(operatory_key, od_identifier, gc_calendar_id)
+        # Special case for Rebecca's Appointments
+        if operatory_key == "Rebecca's Appointments":
+            logging.info("Skipping Rebecca's appointments as she's not currently working.")
+            continue  # Skip syncing Rebecca's calendar
 
-            # Sync the appointments between OpenDental and Google Calendar
-            handle_sync(operatory_key, gc_appts, od_appts, gc_calendar_id, dry_run=debug_mode)
+        # Get OpenDental and Google Calendar appointments
+        od_appts = get_od_appointments(operatory_key, od_identifier, gc_calendar_id)
+        gc_appts = get_google_appointments(operatory_key, od_identifier, gc_calendar_id)
+
+        # Sync the appointments between OpenDental and Google Calendar
+        handle_sync(operatory_key, gc_appts, od_appts, gc_calendar_id, dry_run=debug_mode)
