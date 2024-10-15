@@ -1,9 +1,11 @@
 # config.py
 import pendulum
+import requests
 from whatsmyip.ip import get_ip # type: ignore
 from whatsmyip.providers import GoogleDnsProvider # type: ignore
 import logging
 from logging.handlers import RotatingFileHandler
+import dns.resolver
 
 # Environment configuration
 ENV = "PROD"
@@ -28,10 +30,27 @@ CALENDAR_IDS = [
     ("Mariam's Appointments", "3", "c_e2e2c60bef1073e8caae3645673807907f49b36d813521877d7ac8a697637ef8@group.calendar.google.com")
 ]
 
+def get_current_ip():
+    # Fetch the current public IP
+    try:
+        response = requests.get('https://api.ipify.org')
+        response.raise_for_status()  # Ensure the request was successful
+        return response.text  # This returns the IP address as a string
+    except requests.RequestException as e:
+        print(f"Error fetching current IP: {e}")
+        return None
+
+
 def we_are_in_production():
     """Check if the script is running in the production environment.
     Based on IP so if you're on the VPN then you are in production"""
-    current_ip = get_ip(GoogleDnsProvider())
+    resolver = dns.resolver.Resolver()
+    resolver.lifetime = 10  # Increase the timeout to 10 seconds
+
+    # current_ip = get_ip(GoogleDnsProvider())
+    current_ip = get_current_ip()
+    if current_ip is None:
+        return False  # Handle the case where the IP could not be fetched
     return current_ip == MASSEY_SMILES_IP["PROD"]
 
 

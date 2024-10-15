@@ -18,7 +18,7 @@ def load_db_credentials(credentials_file="db_credentials.json"):
         logging.error(f"Failed to load database credentials: {e}")
         raise
 
-def connect_to_database(credentials_file="db_credentials.json"):
+def get_database_connection(credentials_file="db_credentials.json"):
     """Connect to the MySQL database and initialize connection and cursor."""
     global _db_connection, _db_cursor
     if _db_connection is None:
@@ -36,7 +36,7 @@ def execute_query(query, params=None):
     """Execute a database query and return the result."""
     global _db_cursor
     if _db_cursor is None:
-        connect_to_database()
+        get_database_connection()
 
     try:
         _db_cursor.execute(query, params)

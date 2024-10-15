@@ -1,6 +1,6 @@
 from typing import Dict, Optional
 
-from modules.db_utils import connect_to_database
+from modules.db_utils import get_database_connection
 from modules.google_utils import get_google_service  # Assuming you have this defined in google_utils
 from modules.config import CALENDAR_IDS  # Assuming this is properly defined in config
 import logging
@@ -76,7 +76,7 @@ class Appointment:
 
 def get_od_appointments(operatory_key: str, od_identifier: str, gc_calendar_id: str) -> Dict[str, Appointment]:
     """Retrieve OpenDental appointments for the specified operatory."""
-    db_conn, db_cursor = connect_to_database()  # Using the correct connection method you provided
+    db_conn, db_cursor = get_database_connection()  # Using the correct connection method you provided
 
     query = """
         SELECT p.Fname, p.Lname, a.AptNum, a.AptDateTime, a.Pattern, a.Op, p.HmPhone, p.WkPhone, 
