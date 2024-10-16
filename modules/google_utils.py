@@ -96,20 +96,23 @@ def get_google_service(service_name):
         raise ValueError(f"Unknown service: {service_name}")
 
 
-def send_email(email_subject, email_content, debug_mode=False):
+def send_email(email_subject, email_content, debug_mode=False, to=None):
     """Sends an email to the appropriate recipient based on debug mode."""
     email_service = get_google_service("gmail")  # Use the initialized Gmail service
 
     # Create the email message as HTML
     message = MIMEText(email_content, "html", _charset="utf-8")
 
-    # Set email headers
     if debug_mode:
         message["To"] = "lakeland@gmail.com"
         message["Subject"] = f"Testing: {email_subject}"
     else:
-        message["To"] = "admin@massey-smiles.co.nz"
         message["Subject"] = email_subject
+
+        if to:
+            message["To"] = to
+        else:
+            message["To"] = "admin@massey-smiles.co.nz"
 
     message["From"] = "admin@massey-smiles.co.nz"
 

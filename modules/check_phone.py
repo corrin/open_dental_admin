@@ -55,9 +55,10 @@ def poll_port(ip="192.168.192.199", port=10001, timeout=10, poll_interval=5, deb
             logging.error(f"Port {port} on {ip} is not responding.")
 
             # If port is unavailable, send an email
-            subject = "Port Unavailable Alert"
+            subject = "Samsung Phone Unresponsive"
             content = generate_phone_unresponsive_email(ip, time.ctime())
             send_email(
+                to="reception@massey-smiles.co.nz",
                 email_subject=subject,
                 email_content=content,
                 debug_mode=debug  # Pass debug flag here

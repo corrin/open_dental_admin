@@ -80,7 +80,7 @@ def main():
     elif args.action is None:  # If no action is provided, default behavior
         # Default behavior: run calendar sync and check if we should run backup or email logs
         RUN_CALENDAR_SYNC = True
-        RUN_POLL_PHONE = True
+        RUN_POLL_PHONE = False
         logging.info("Checking log to decide what to run")
         RUN_DB_BACKUP_CHECK = should_run_task("Backup check succeeded", task_name="Database Backup Check")
         RUN_LOG_CHECK_AND_EMAIL = should_run_task("Sent log email", task_name="Log Email Check")
