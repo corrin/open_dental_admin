@@ -10,6 +10,7 @@ import dns.resolver
 # Environment configuration
 ENV = "PROD"
 LOG_FILE_NAME = "massey_smiles_admin_utility.log"
+debug_mode = False # Global
 
 # Production and testing IP addresses
 MASSEY_SMILES_IP = {
@@ -29,6 +30,33 @@ CALENDAR_IDS = [
     ("Rebecca's Appointments", "2", "massey-smiles.co.nz_nk3lhedm7e777okbu847n68hkg@group.calendar.google.com"),
     ("Mariam's Appointments", "3", "c_e2e2c60bef1073e8caae3645673807907f49b36d813521877d7ac8a697637ef8@group.calendar.google.com")
 ]
+
+LOG_MESSAGES = {
+    "CLEAN_PHONE": {
+        "SUCCESS": "Patient Cleanup of mobile phone succeeded",
+        "FAILURE": "Patient Cleanup of mobile phone failed",
+    },
+    "CLEAN_ADDRESS": {
+        "SUCCESS": "Patient Cleanup of addresses succeeded",
+        "FAILURE": "Patient Cleanup of addresses failed",
+    },
+    "EMAIL": {
+        "SUCCESS": "Log Status Email sent successfully",
+        "FAILURE": "Log Status Email failed to send",
+    },
+    "CALENDAR": {
+        "SUCCESS": "Calendar sync completed successfully.",
+        "FAILURE": "Calendar sync failed. Error: {error}"
+    },
+    "POLL_PHONE": {
+        "SUCCESS": "Polling the phone port was successful.",
+        "FAILURE": "Polling the phone port failed",
+    },
+    "BACKUP": {
+        "SUCCESS": "Backup check succeeded.",
+        "FAILURE": "Backup check failed.",
+    }
+}
 
 def get_current_ip():
     # Fetch the current public IP
@@ -62,31 +90,12 @@ def initialise_logger():
     # Configure logging to use both console and rotating file
     logging.basicConfig(
         level=logging.INFO,
-        format="%(asctime)s - %(levelname)s - %(message)s",
-        handlers=[
+        format='%(asctime)s - %(levelname)s - %(filename)s:%(lineno)d - %(message)s',
+    handlers=[
             rotating_handler,
             logging.StreamHandler()  # This handles logging to console
         ]
     )
     logging.info("Logger initialized and ready to log.")
 
-
-def extract_last_success_time(search_string):
-    """
-    Extracts the datetime of the last occurrence of a specific log entry from the log file.
-
-    :param search_string: The string to search for in the log file (e.g., "Backup check succeeded" or "Email sent:").
-    :return: The datetime of the last occurrence, or None if not found.
-    """
-    with open(LOG_FILE_NAME, "r") as f:
-        lines = f.readlines()
-
-    for line in reversed(lines):  # Read the file in reverse to find the latest success
-        if search_string in line:
-            # Extract the timestamp from the log line
-            log_time_str = line.split(" - ")[0]  # Assuming the timestamp is the first part
-            log_time = pendulum.parse(log_time_str)  # Parse it into a pendulum datetime
-            return log_time
-
-    return pendulum.datetime(1900, 1, 1)  # Return 1900-01-01 if no matching log entry was found
 

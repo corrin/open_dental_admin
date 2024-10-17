@@ -1,126 +1,145 @@
 import argparse
 import logging
 import os
+import sys
 import tempfile
 import pendulum
 
 from modules.check_db_backup import process_backup_check
 from modules.calendar_sync import sync_calendar
-from modules.check_log import process_log_check_and_send_email
-from modules.check_phone import poll_port
-from modules.clean_patient_data import clean_patient_data
-from modules.config import we_are_in_production, initialise_logger, extract_last_success_time
+from modules.check_log import process_log_check_and_send_email, get_last_run, report_last_run_times
+from modules.check_phone import poll_phone
+from modules.clean_patient_data import clean_patient_phone, clean_patient_address
+from modules.config import we_are_in_production, initialise_logger, LOG_MESSAGES
 from modules.google_utils import initialize_google_services
 from modules.db_utils import get_database_connection
 from modules import check_phone
 
 initialise_logger()
 
+# First entry is the function to call
+# Second entry is the cooldown period.  E.g. max once every 10 minutes
+#    Note we are currently called every 15 minutes so anything faster than that means 'every time
+# Third entry is what times of day this can run
 
-def should_run_task(log_search_string, task_name="Task"):
+commands = {
+    'BACKUP': (process_backup_check, pendulum.duration(hours=4),
+               lambda t: t >= pendulum.time(20, 1)),   # Backup can only be checked after 8pm
+    'CALENDAR': (sync_calendar, pendulum.duration(minutes=10), lambda _: True),
+    'EMAIL': (process_log_check_and_send_email, pendulum.duration(hours=4),
+              lambda t: t >= pendulum.time(20, 1)),  # Backup can only be checked after 8pm
+    'POLL_PHONE': (poll_phone, pendulum.duration(minutes=30), lambda _: False), # Currently we are not polling the phone
+    'CLEAN_ADDRESS': (clean_patient_address, pendulum.duration(hours=12),
+              lambda t: t >= pendulum.time(19, 0)),  # Can run before 7am and after 8pm
+    'CLEAN_PHONE': (clean_patient_phone, pendulum.duration(hours=12),
+                    lambda t: t >= pendulum.time(19, 0)),  # Can run before 7am and after 8pm
+}
+
+def validate_commands_and_log_messages(commands):
     """
-    Determines whether a task (like a database backup or sending log emails) should be run.
-    The task will only run after 8 PM and will not run if it has already been performed
-    within the last 12 hours. This function is generic and can be used for multiple tasks.
-
-    :param extract_last_success_time_callable: A callable (function) that extracts the last success time for the task.
-    :return: True if the task should be run, False otherwise.
+    Validate that all commands have corresponding LOG_MESSAGES entries and vice versa.
+    Abort if there's a mismatch.
     """
-    now = pendulum.now("Pacific/Auckland")
+    command_keys = set(commands.keys())
+    log_message_keys = set(LOG_MESSAGES.keys())
 
-    # Ensure the task is only performed after 8 PM
-    if now.hour < 20:
-        logging.info(f"Not running {task_name} as it is before 8 PM.")
-        return False
+    if command_keys != log_message_keys:
+        missing_in_commands = log_message_keys - command_keys
+        missing_in_log_messages = command_keys - log_message_keys
 
-    # Get the last success time from the provided function
-    last_success_time = extract_last_success_time(log_search_string)
+        error_message = "Mismatch between commands and LOG_MESSAGES:\n"
+        if missing_in_commands:
+            error_message += f"Commands missing: {', '.join(missing_in_commands)}\n"
+        if missing_in_log_messages:
+            error_message += f"LOG_MESSAGES missing: {', '.join(missing_in_log_messages)}\n"
 
-    # If the last success was within the last 12 hours, don't run the task again
-    hours_since_last_run = now.diff(last_success_time).in_hours()
-    if hours_since_last_run < 12:
-        logging.info(f"Not running {task_name} as the last run was {hours_since_last_run} hours ago.")
-        return False
+        logging.error(error_message)
+        print(error_message, file=sys.stderr)
+        sys.exit(1)
+
+    # Check if each LOG_MESSAGE has both SUCCESS and FAILURE keys
+    for key in LOG_MESSAGES:
+        if 'SUCCESS' not in LOG_MESSAGES[key] or 'FAILURE' not in LOG_MESSAGES[key]:
+            error_message = f"LOG_MESSAGES['{key}'] is missing either SUCCESS or FAILURE key"
+            logging.error(error_message)
+            print(error_message, file=sys.stderr)
+            sys.exit(1)
 
 
-    # Explanation of the logic:
-    # - The task is only allowed to run after 8 PM (local time).
-    # - After 8 PM, we want to run the task if the last successful run was roughly 24 hours ago.
-    # - Once the task has been successfully run, it shouldn't be repeated for the next 12 hours.
-    # - This prevents the task from running multiple times after midnight until 8 PM the next day.
-    # - The 12-hour window is a safety margin; technically, 4 hours would be sufficient,
-    #   but 12 hours ensures that the task doesn't run unnecessarily.
+def should_run_task(task_name):
+    """
+    Determines whether a task should be run based on its last run time, cooldown period, and time window function.
 
-    logging.info(f"Running {task_name}.")
-    return True
+    Args:
+        task_name (str): The name of the task to check.
 
+    Returns:
+        tuple: (bool, str) Where bool is True if the task should be run, False otherwise.
+               The str provides the reason if the task should not be run.
+
+    Raises:
+        KeyError: If the task_name is not found in the commands dictionary.
+    """
+    if task_name not in commands:
+        raise KeyError(f"Task '{task_name}' not found in commands dictionary")
+
+    _, cooldown, time_window_func = commands[task_name]
+    now = pendulum.now()
+
+    last_run_time = get_last_run(task_name, 'SUCCESS')
+
+    if not last_run_time:
+        if not time_window_func(now.time()):
+            return False, f"{task_name} has never run, but is outside its allowed time window."
+        return True, "Task has never run successfully."
+
+    time_since_last_run = now - last_run_time
+    if time_since_last_run < cooldown:
+        return False, (f"{task_name} is still in cooldown. Last run: {last_run_time.to_datetime_string()}. "
+                       f"Next run after: {(last_run_time + cooldown).to_datetime_string()}")
+
+    if not time_window_func(now.time()):
+        return False, f"{task_name} is outside its allowed time window."
+
+    return True, f"{task_name} is eligible to run. Last run: {last_run_time.to_datetime_string()}"
+
+
+def set_debug_mode():
+    global debug_mode
+    if we_are_in_production():
+        logging.info("We are in production - setting debug mode to False.")
+        debug_mode = False
+    else:
+        logging.info("We are not in production - setting debug mode to True.")
+        debug_mode = True
+    return
 
 def main():
-    RUN_CALENDAR_SYNC = False
-    RUN_DB_BACKUP_CHECK = False
-    RUN_POLL_PHONE = True
-    debug_mode = not we_are_in_production()
+    validate_commands_and_log_messages(commands)
+    report_last_run_times()
 
     parser = argparse.ArgumentParser(description="Massey Smiles Admin Utility")
-
-    parser.add_argument('--action', choices=['sync', 'backup'], help='Choose the action to perform')
+    parser.add_argument('--action', choices=commands.keys(), help='Choose the action to perform')
     args = parser.parse_args()
+    # Set flags based on the argument or default behavior
+    flags = {}
 
-    # Set the flags based on the argument or default behavior
-    if args.action == 'sync':
-        RUN_CALENDAR_SYNC = True
-    elif args.action == 'backup':
-        RUN_DB_BACKUP_CHECK = True
-    elif args.action == 'email':
-        RUN_LOG_CHECK_AND_EMAIL = True
-    elif args.action == 'poll':
-        RUN_POLL_PHONE = True
-    elif args.action == 'clean':  # New argument for cleaning patient data
-        RUN_CLEAN_PATIENT_DATA = True
-    elif args.action is None:  # If no action is provided, default behavior
-        # Default behavior: run calendar sync and check if we should run backup or email logs
-        RUN_CALENDAR_SYNC = True
-        RUN_POLL_PHONE = False
-        logging.info("Checking log to decide what to run")
-        RUN_DB_BACKUP_CHECK = should_run_task("Backup check succeeded", task_name="Database Backup Check")
-        RUN_LOG_CHECK_AND_EMAIL = should_run_task("Sent log email", task_name="Log Email Check")
-        RUN_CLEAN_PATIENT_DATA = should_run_task("Finished cleaning patient data", task_name="Cleaning patient data")
-    else:
-        logging.error("Unknown action provided.")
+    initialize_google_services()
+    get_database_connection()
 
-    initialize_google_services()  # Initialize Google credentials and services
-    get_database_connection()  # Initialize the database connection
+    actions_to_run = [args.action] if args.action else commands.keys()
 
-    if RUN_POLL_PHONE:
-        logging.info("Decided to poll the phone")
-        poll_port()
-    else:
-        logging.info("Skipping phone polling.")
+    for action in actions_to_run:
+        if args.action:
+            should_run, reason = True, "Action specified via command line"
+        else:
+            should_run, reason = should_run_task(action)
 
-    if RUN_CALENDAR_SYNC:
-        logging.info("Decided to run the calendar sync.")
-        sync_calendar(debug_mode)
-    else:
-        logging.info("Skipping calendar sync.")
-
-    if RUN_DB_BACKUP_CHECK:
-        logging.info("Decided to run the database backup check.")
-        process_backup_check(debug_mode)
-    else:
-        logging.info("Skipping database backup check.")
-
-    if RUN_CLEAN_PATIENT_DATA:  # New patient data cleanup task
-        logging.info("Running patient data cleanup...")
-        clean_patient_data(debug_mode)
-        logging.info("Patient data cleanup task completed.")
-    else:
-        logging.info("Skipping patient data cleanup.")
-
-    if RUN_LOG_CHECK_AND_EMAIL:
-        logging.info("Running log check and sending error email.")
-        process_log_check_and_send_email(debug_mode)
-    else:
-        logging.info("Skipping log check and email.")
+        if should_run:
+            logging.info(f"Running {action} action. Reason: {reason}")
+            commands[action][0]()
+        else:
+            logging.info(f"Skipping {action} action. Reason: {reason}")
 
 
 if __name__ == "__main__":

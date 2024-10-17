@@ -1,10 +1,40 @@
+import re
+
 import pendulum
 
-from modules.config import LOG_FILE_NAME, extract_last_success_time
+from modules.config import LOG_FILE_NAME, LOG_MESSAGES
 from modules.google_utils import send_email
 import logging
 
-def extract_relevant_logs(last_email_time):
+def extract_last_run_time(search_strings):
+    """
+    Extracts the datetime and status of the last occurrence of specific log entries from the log file.
+
+    :param search_strings: A list of strings to search for in the log file (e.g., ["Backup check succeeded", "Backup check failed"]).
+    :return: A tuple of (last_run_time, status), or (None, None) if not found.
+    """
+    with open(LOG_FILE_NAME, "r") as f:
+        lines = f.readlines()
+
+    for line in reversed(lines):  # Read the file in reverse to find the latest entry
+        for status, search_string in search_strings.items():
+            if search_string in line:
+                # Extract the timestamp from the log line
+                log_time_str = line.split(" - ")[0]  # Assuming the timestamp is the first part
+                log_time = pendulum.parse(log_time_str)  # Parse it into a pendulum datetime
+                return log_time, status
+
+    return pendulum.datetime(1900, 1, 1), None  # Return 1900-01-01 if no matching log entry was found
+
+
+def generate_log_pattern(log_template):
+    """
+    Convert a log message template into a regular expression pattern
+    by replacing the placeholders with '.*'.
+    """
+    return re.sub(r"{.*?}", ".*", log_template)
+
+def extract_logs_since_last_email(last_email_time):
     """
     Extract all log entries that are not DEBUG (i.e., INFO, WARNING, ERROR) from the log file
     starting from the last successful email sent. Stores each relevant log as a tuple of
@@ -66,6 +96,28 @@ def extract_relevant_logs(last_email_time):
 
     return relevant_logs, worst_log_level
 
+def get_last_successful_phone_cleanup_time():
+    """
+    Extract the timestamp of the last successful phone cleanup from the log file.
+    Assumes that the success message is logged with INFO level.
+    """
+    with open(LOG_FILE_NAME, "r") as f:
+        lines = f.readlines()
+
+    for line in reversed(lines):
+        if "Phone number cleanup completed successfully" in line:
+            try:
+                log_time_str = line.split(" - ", 1)[0]
+                last_success_time = pendulum.parse(log_time_str)
+                logging.info(f"Last successful phone cleanup found at {last_success_time}")
+                return last_success_time
+            except (ValueError, pendulum.parsing.exceptions.ParserError):
+                logging.warning(f"Skipping malformed log line: {line.strip()}")
+                continue
+
+    logging.info("No previous successful phone cleanup found.")
+    return None
+
 
 def generate_log_email_content(relevant_logs):
     """
@@ -123,9 +175,9 @@ def process_log_check_and_send_email(debug=False):
     Scans the log file for errors or warnings and sends an email with the relevant logs.
     The subject is determined by the worst log level found.
     """
-    last_success_email_time = extract_last_success_time("Email sent:")
+    last_success_email_time = extract_last_run_time("Email sent:")
 
-    relevant_logs, worst_log_level = extract_relevant_logs(last_success_email_time)
+    relevant_logs, worst_log_level = extract_logs_since_last_email(last_success_email_time)
 
     # If no relevant logs are found, skip sending the email
     if not relevant_logs:
@@ -153,4 +205,58 @@ def process_log_check_and_send_email(debug=False):
     logging.info(f"Sent log email with subject: {subject}")
 
 
+def get_last_run(log_category, log_status):
+    """
+    Extract the timestamp of the last successful or failed run from the log file
+    based on the provided category and status.
 
+    :param log_category: The category of the process (e.g., "PHONE_CLEAN").
+    :param log_status: The status to look for (e.g., "SUCCESS", "FAILURE").
+    :return: The timestamp of the last successful or failed run, or None if not found.
+    """
+    log_pattern = LOG_MESSAGES[log_category][log_status]
+    log_regex = re.compile(generate_log_pattern(log_pattern))
+
+    with open(LOG_FILE_NAME, "r") as f:
+        lines = f.readlines()
+
+    for line in reversed(lines):
+        # Check if the line matches the desired log pattern
+        if log_regex.search(line):
+            try:
+                log_time_str = line.split(" - ", 1)[0]
+                last_run_time = pendulum.parse(log_time_str)
+                logging.debug(f"Last {log_status.lower()} run for {log_category} found at {last_run_time}")
+                return last_run_time
+            except (ValueError, pendulum.parsing.exceptions.ParserError):
+                logging.warning(f"Skipping malformed log line: {line.strip()}")
+                continue
+
+    logging.debug(f"No previous {log_status.lower()} run found for {log_category}.")
+    return None
+
+def report_last_run_times():
+    """
+    Report the last run time and status for each task.
+    """
+    for task_name in LOG_MESSAGES.keys():
+        last_success = get_last_run(task_name, 'SUCCESS')
+        last_failure = get_last_run(task_name, 'FAILURE')
+
+        if last_success and last_failure:
+            last_run = max(last_success, last_failure)
+            status = "Success" if last_success > last_failure else "Failure"
+        elif last_success:
+            last_run = last_success
+            status = "Success"
+        elif last_failure:
+            last_run = last_failure
+            status = "Failure"
+        else:
+            last_run = None
+            status = "Never run"
+
+        if last_run:
+            print(f"{task_name} Last run: {last_run.to_datetime_string()} Status: {status}")
+        else:
+            print(f"{task_name} {status}")

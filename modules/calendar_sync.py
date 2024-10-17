@@ -2,7 +2,7 @@ from typing import Dict, Optional
 
 from modules.db_utils import get_database_connection
 from modules.google_utils import get_google_service  # Assuming you have this defined in google_utils
-from modules.config import CALENDAR_IDS  # Assuming this is properly defined in config
+from modules.config import CALENDAR_IDS, LOG_MESSAGES  # Assuming this is properly defined in config
 import logging
 from datetime import timedelta
 import pendulum
@@ -248,19 +248,26 @@ def create_appointments(appts_to_create, gc_calendar_id, google_calendar_service
 
 def sync_calendar(debug_mode=False):
     """Sync appointments with Google Calendar."""
-    for operatory_key, od_identifier, gc_calendar_id in CALENDAR_IDS:
-        # operatory_key = "Andrea's Appointments"
-        # od_identifier = 1
-        # gc_calendar_id = "c_3t0vspg3kidn0amacrmauhfp84..."
+    try:
+        for operatory_key, od_identifier, gc_calendar_id in CALENDAR_IDS:
+            # operatory_key = "Andrea's Appointments"
+            # od_identifier = 1
+            # gc_calendar_id = "c_3t0vspg3kidn0amacrmauhfp84..."
 
-        # Special case for Rebecca's Appointments
-        if operatory_key == "Rebecca's Appointments":
-            logging.info("Skipping Rebecca's appointments as she's not currently working.")
-            continue  # Skip syncing Rebecca's calendar
+            # Special case for Rebecca's Appointments
+            if operatory_key == "Rebecca's Appointments":
+                logging.info("Skipping Rebecca's appointments as she's not currently working.")
+                continue  # Skip syncing Rebecca's calendar
 
-        # Get OpenDental and Google Calendar appointments
-        od_appts = get_od_appointments(operatory_key, od_identifier, gc_calendar_id)
-        gc_appts = get_google_appointments(operatory_key, od_identifier, gc_calendar_id)
+            # Get OpenDental and Google Calendar appointments
+            od_appts = get_od_appointments(operatory_key, od_identifier, gc_calendar_id)
+            gc_appts = get_google_appointments(operatory_key, od_identifier, gc_calendar_id)
 
-        # Sync the appointments between OpenDental and Google Calendar
-        handle_sync(operatory_key, gc_appts, od_appts, gc_calendar_id, dry_run=debug_mode)
+            # Sync the appointments between OpenDental and Google Calendar
+            handle_sync(operatory_key, gc_appts, od_appts, gc_calendar_id, dry_run=debug_mode)
+        # If we reach here, the entire sync process succeeded
+        logging.info(LOG_MESSAGES["CALENDAR"]["SUCCESS"])
+
+    except Exception as e:
+        # If something goes wrong during the process, log the overall failure
+        logging.error(LOG_MESSAGES["CALENDAR"]["FAILURE"].format(error=str(e)))

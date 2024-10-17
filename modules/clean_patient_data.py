@@ -1,134 +1,166 @@
 import logging
 import re
 from datetime import datetime
+from operator import truediv
 
+import pendulum
+
+from modules.check_log import get_last_run
+from modules.config import LOG_MESSAGES
 from modules.db_utils import get_database_connection
 
+import logging
 
-def clean_phone(s):
+
+import logging
+
+def clean_phone(s, patnum=None):
     """"This is where we actually check and clean the phone numbers"""
+    # Setup patient string for logging
+    pat_string = f"Patient: {patnum} - " if patnum else ""
+
     # Patterns
-    # 7 digits, no leading 0 - add +649
-    # 9 or so digits, leaning 0, replace the leading zero with +64
     orig = s
     min_length = 6
     max_length = 13
+
+    logging.debug(f"{pat_string}Original phone number: {s}")
+
+    # Check if the phone number contains letters
     if re.search("[a-zA-Z]", s):
-        print(f"Not fixing {s} because it contains letters")
+        logging.warning(f"{pat_string}Not fixing {s} because it contains letters")
         return orig
 
-    s = s.translate({ord(i): None for i in "()- "})
+    # Remove unwanted characters like () and spaces
+    cleaned_s = s.translate({ord(i): None for i in "()- "})
 
+    # Log if phone number changed or not
+    if cleaned_s != s:
+        logging.debug(f"{pat_string}Phone number changed after removing unwanted characters: {cleaned_s}")
+    else:
+        logging.debug(f"{pat_string}Phone number unchanged after removing unwanted characters: {cleaned_s}")
+
+    s = cleaned_s
+
+    # Handle specific cases like voicemail
     if s == "083210":  # Voicemail
+        logging.info(f"{pat_string}Voicemail number detected: {s}")
         return s
 
-    if s.startswith("+64"):  # Already good
+    # Cases for numbers already in the correct format or slightly off
+    if s.startswith("+64"):
+        logging.debug(f"{pat_string}Phone number {s} is already in the correct format")
         return s
 
-    if s.startswith("64"):  # Just forgot the plus
+    if s.startswith("64"):
         s = "+" + s
+        logging.debug(f"{pat_string}Added '+' to make the phone number: {s}")
+
     if s.startswith("44") and len(s) > 10:
         s = "+" + s
+        logging.debug(f"{pat_string}Phone number {s} was from the UK, fixed format")
 
     if s.startswith("21"):
         s = "+6421" + s
+        logging.debug(f"{pat_string}Mobile phone number fixed: {s}")
 
+    # Check if the length is valid
     if min_length < len(s) < max_length:
         if not s.startswith("+64"):
             if len(s) == 7:
-                fixed = "+649" + s
+                s = "+649" + s
+                logging.debug(f"{pat_string}Short phone number fixed: {s}")
             if s.startswith("0"):
-                fixed = "+64" + s[1:]
+                s = "+64" + s[1:]
+                logging.debug(f"{pat_string}Removed leading zero and fixed number: {s}")
     else:
-        print(f"Not fixing {s} because it is the wrong length")
+        logging.warning(f"{pat_string}Not fixing {s} because it is the wrong length")
         return orig
 
+    logging.debug(f"{pat_string}Final cleaned phone number: {s} (original: {orig})")
     return s
 
 
-def clean_phone_data(connection, data_config):
+def clean_phone_internal():
     """Clean up invalid phone numbers for patients, only processing changes since the last run."""
+    logging.info("Entering clean_phone_data function")
 
-    # Get the last run timestamp from data_config
-    last_run = datetime.strptime(data_config["last_run_phone"], "%Y-%m-%d %H:%M:%S")
+    last_run = get_last_run('CLEAN_PHONE', 'SUCCESS')
+    logging.info(f"Retrieved last run time: {last_run}")
+
+    db_conn, db_cursor = get_database_connection()
+    logging.info("Retrieved global database connection and cursor")
+
+    if last_run is None:
+        last_run = pendulum.datetime(1970, 1, 1)
+        logging.info("No previous run found, using default date")
+
     max_timestamp = last_run  # Track the maximum timestamp encountered
 
     logging.info(f"Starting phone number cleanup. Last run was at {last_run}.")
 
-    # Query to retrieve patient phone numbers updated since the last run
     query = """
         SELECT PatNum, HmPhone, WkPhone, WirelessPhone, DateTStamp
         FROM patient
         WHERE DateTStamp > %s
         ORDER BY DateTStamp DESC
     """
+    logging.info(f"Executing query with last_run: {last_run}")
 
+    db_cursor.execute(query, (last_run,))
+    patients = db_cursor.fetchall()
+    logging.info(f"Query executed successfully. Retrieved {len(patients)} patients.")
+
+    for i, patient in enumerate(patients):
+        logging.debug(f"Processing patient {i+1}/{len(patients)}")
+        patnum = patient['PatNum']  # Assuming PatNum is the first column
+        phones_to_clean = {
+            "HmPhone": patient['HmPhone'],
+            "WkPhone": patient['WkPhone'],
+            "WirelessPhone": patient['WirelessPhone']
+        }
+
+        logging.debug(f"Patient {patnum} phone numbers to clean: {phones_to_clean}")
+
+        date_stamp = patient['DateTStamp']
+        date_stamp = pendulum.instance(date_stamp).in_timezone('UTC')
+
+        if date_stamp > max_timestamp:
+            max_timestamp = date_stamp
+            logging.debug(f"Updated max_timestamp to {max_timestamp}")
+
+        for phone_type, original_phone in phones_to_clean.items():
+            logging.debug(f"Cleaning {phone_type} for patient {patnum}")
+            if original_phone:
+                cleaned_phone = clean_phone(original_phone, patnum=patnum)
+
+                if cleaned_phone != original_phone:
+                    update_query = f"""
+                        UPDATE patient
+                        SET {phone_type} = %s, DateTStamp = CURRENT_TIMESTAMP()
+                        WHERE PatNum = %s AND {phone_type} = %s
+                    """
+                    logging.info(
+                        f"Updated {phone_type} for patient {patnum}: {original_phone} -> {cleaned_phone}")
+                    # db_cursor.execute(update_query, (cleaned_phone, patnum, original_phone))
+
+    logging.info(f"Phone number cleanup completed successfully. Max timestamp: {max_timestamp}.")
+    return True
+
+def clean_patient_phone():
+    """Clean up invalid phone numbers for patients."""
     try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute(query, (last_run,))
-        patients = cursor.fetchall()
-
-        logging.info(f"Found {len(patients)} patients with updated phone numbers since last run.")
-
-        # Iterate through each patient and clean their phone numbers
-        for patient in patients:
-            patnum = patient['PatNum']
-            phones_to_clean = {
-                "HmPhone": patient["HmPhone"],
-                "WkPhone": patient["WkPhone"],
-                "WirelessPhone": patient["WirelessPhone"]
-            }
-
-            # Update max timestamp
-            if patient["DateTStamp"] > max_timestamp:
-                max_timestamp = patient["DateTStamp"]
-
-            # Iterate over all phone fields and clean them
-            for phone_type, original_phone in phones_to_clean.items():
-                if original_phone:  # If the phone field is not empty
-                    cleaned_phone = clean_phone(original_phone)
-
-                    # If the phone number changed after cleaning, update it in the database
-                    if cleaned_phone != original_phone:
-                        update_query = f"""
-                            UPDATE patient
-                            SET {phone_type} = %s, DateTStamp = CURRENT_TIMESTAMP()
-                            WHERE PatNum = %s AND {phone_type} = %s
-                        """
-                        try:
-                            cursor.execute(update_query, (cleaned_phone, patnum, original_phone))
-                            logging.info(
-                                f"Updated {phone_type} for patient {patnum}: {original_phone} -> {cleaned_phone}")
-                        except Exception as e:
-                            logging.error(f"Failed to update {phone_type} for patient {patnum}: {e}")
-
-        # Commit the changes after all updates
-        connection.commit()
-
-        # Update the max timestamp in data_config
-        data_config["last_run_phone"] = max_timestamp.strftime("%Y-%m-%d %H:%M:%S")
-        logging.info(f"Phone number cleanup completed successfully. Max timestamp: {max_timestamp}.")
-
+        success = clean_phone_internal()
+        if success:
+            logging.info(LOG_MESSAGES['CLEAN_PHONE']['SUCCESS'])
+        else:
+            logging.error(LOG_MESSAGES['CLEAN_PHONE']['FAILURE'])
+        return success
     except Exception as e:
-        logging.error(f"Error during phone number cleanup: {e}")
+        logging.error(f"{LOG_MESSAGES['CLEAN_PHONE']['FAILURE']} Error: {str(e)}")
+        return False
 
-    finally:
-        if cursor:
-            cursor.close()
-
-
-def clean_patient_data(debug_mode=False):
-    """Clean up invalid phone numbers and addresses."""
-    success = True  # Assume success, and flag if any operation fails
-
-    try:
-        logging.info("Starting phone data cleanup...")
-        clean_phone_data()
-        logging.info("Phone data cleanup completed successfully.")
-    except Exception as e:
-        success = False
-        logging.error(f"Error during phone data cleanup: {e}")
-
+def clean_patient_address():
     try:
         logging.info("Starting address data cleanup...")
         clean_address_data()

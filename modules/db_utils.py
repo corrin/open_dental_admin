@@ -3,9 +3,21 @@ import json
 import os
 import logging
 
+import pendulum
+from mysql.connector.conversion import MySQLConverter
+
 # Global variable to store the database connection and cursor
 _db_connection = None
 _db_cursor = None
+
+class PendulumMySQLConverter(MySQLConverter):
+    def row_to_python(self, row, fields):
+        row = super(PendulumMySQLConverter, self).row_to_python(row, fields)
+        for i, field in enumerate(fields):
+            if field[1] == mysql.connector.FieldType.DATETIME:
+                if row[i] is not None:
+                    row[i] = pendulum.parse(str(row[i]))
+        return row
 
 def load_db_credentials(credentials_file="db_credentials.json"):
     """Load database credentials from a JSON file."""
@@ -24,8 +36,9 @@ def get_database_connection(credentials_file="db_credentials.json"):
     if _db_connection is None:
         try:
             db_config = load_db_credentials(credentials_file)
+            db_config['converter_class'] = PendulumMySQLConverter
             _db_connection = mysql.connector.connect(**db_config)
-            _db_cursor = _db_connection.cursor()
+            _db_cursor = _db_connection.cursor(dictionary=True)
             logging.info("Connected to the database.")
         except mysql.connector.Error as e:
             logging.error(f"Failed to connect to the database: {e}")

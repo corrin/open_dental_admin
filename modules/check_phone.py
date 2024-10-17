@@ -2,7 +2,9 @@ import logging
 import socket
 import time
 
+from modules.config import LOG_MESSAGES
 from modules.google_utils import send_email
+
 
 def generate_phone_unresponsive_email(ip, last_check_time):
     """
@@ -26,7 +28,8 @@ def generate_phone_unresponsive_email(ip, last_check_time):
     """
     return html_content
 
-def poll_port(ip="192.168.192.199", port=10001, timeout=10, poll_interval=5, debug=False):
+
+def poll_phone(ip="192.168.192.199", port=10001, timeout=10, poll_interval=5, debug=False):
     at_command = "AT+CGMM\r"  # Safe command to query the phone's model
 
     try:
@@ -38,21 +41,25 @@ def poll_port(ip="192.168.192.199", port=10001, timeout=10, poll_interval=5, deb
         result = sock.connect_ex((ip, port))
 
         if result == 0:
-            logging.info(f"Port {port} on {ip} is open and responsive.")
+            logging.info(f"Port {port} on {ip} is open and responsive.")  # Direct log for status
 
             # Send the AT command and read the response
             sock.sendall(at_command.encode())
             try:
                 data = sock.recv(1024)  # Read up to 1024 bytes
                 if data:
-                    logging.debug(f"Sent: {at_command.strip()} | Received: {data.decode('utf-8')}")
+                    logging.debug(f"Sent: {at_command.strip()} | Received: {data.decode('utf-8')}")  # Debug logging
                 else:
-                    logging.warning(f"Sent: {at_command.strip()} | No response received.")
+                    logging.warning(f"Sent: {at_command.strip()} | No response received.")  # Warning if no response
             except socket.timeout:
-                logging.error(f"Sent: {at_command.strip()} | No response within timeout period.")
+                logging.error(f"Sent: {at_command.strip()} | No response within timeout period.")  # Timeout error
+
+            # If successful, log that the phone responded
+            logging.info(LOG_MESSAGES["POLL_PHONE"]["SUCCESS"].format(ip=ip, port=port))  # Use LOG_MESSAGES for success
 
         else:
-            logging.error(f"Port {port} on {ip} is not responding.")
+            # Log failure to respond
+            logging.error(LOG_MESSAGES["POLL_PHONE"]["FAILURE"].format(ip=ip, port=port))  # Use LOG_MESSAGES for failure
 
             # If port is unavailable, send an email
             subject = "Samsung Phone Unresponsive"
@@ -65,7 +72,8 @@ def poll_port(ip="192.168.192.199", port=10001, timeout=10, poll_interval=5, deb
             )
 
     except Exception as e:
-        logging.error(f"Error occurred: {e}")
+        # Log any unexpected error
+        logging.error(LOG_MESSAGES["POLL_PHONE"]["ERROR"].format(error=str(e)))
 
     finally:
         sock.close()
