@@ -17,7 +17,7 @@ class PendulumMySQLConverter(MySQLConverter):
             if field[1] == mysql.connector.FieldType.DATETIME:
                 if row[i] is not None:
                     row[i] = pendulum.parse(str(row[i]))
-        return row
+        return tuple(row)
 
 def load_db_credentials(credentials_file="db_credentials.json"):
     """Load database credentials from a JSON file."""
@@ -38,6 +38,7 @@ def get_database_connection(credentials_file="db_credentials.json"):
             logging.info("Attempting to load database credentials.")
             db_config = load_db_credentials(credentials_file)
             db_config['converter_class'] = PendulumMySQLConverter
+            logging.info(f"Converter class in config: {db_config.get('converter_class')}")
             logging.info("Attempting to connect to the database server.")
             _db_connection = mysql.connector.connect(**db_config)
             _db_cursor = _db_connection.cursor(dictionary=True)
