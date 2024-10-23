@@ -11,6 +11,7 @@ import dns.resolver
 ENV = "PROD"
 LOG_FILE_NAME = "massey_smiles_admin_utility.log"
 debug_mode = False # Global
+_maps_api_key = None # Set in a config file as it is tied to the credit card
 
 # Production and testing IP addresses
 MASSEY_SMILES_IP = {
@@ -47,6 +48,10 @@ LOG_MESSAGES = {
     "CALENDAR": {
         "SUCCESS": "Calendar sync completed successfully.",
         "FAILURE": "Calendar sync failed. Error: {error}"
+    },
+    "GEOCODE_ADDRESS": {
+        "SUCCESS": "Geocoding of addresses succeeded.",
+        "FAILURE": "Geocoding of addresses failed.",
     },
     "POLL_PHONE": {
         "SUCCESS": "Polling the phone port was successful.",

@@ -95,7 +95,18 @@ def get_od_appointments(operatory_key: str, od_identifier: str, gc_calendar_id: 
 
     od_appointments: Dict[str, Appointment] = {}
     for row in appointments:
-        fname, lname, apt_num, apt_start, pattern, operatory, home_phone, work_phone, mob_phone, email, procedures, new_patient = row
+        fname = row['Fname']
+        lname = row['Lname']
+        apt_num = row['AptNum']
+        apt_start = row['AptDateTime']
+        pattern = row['Pattern']
+        operatory = row['Op']
+        home_phone = row['HmPhone']
+        work_phone = row['WkPhone']
+        mob_phone = row['WirelessPhone']
+        email = row['Email']
+        procedures = row['ProcDescript']
+        new_patient = row['IsNewPatient']
         apt_end = apt_start + timedelta(minutes=len(pattern) * 5)  # Calculate appointment end time
 
         # Workaround a bug.  OD says 08:00+0000 when it's actually 08:00+1200

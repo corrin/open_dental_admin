@@ -1,4 +1,5 @@
 import argparse
+import json
 import logging
 import os
 import sys
@@ -11,8 +12,9 @@ from modules.check_log import process_log_check_and_send_email, get_last_run, re
 from modules.check_phone import poll_phone
 from modules.clean_patient_data import clean_patient_phone, clean_patient_address
 from modules.config import we_are_in_production, initialise_logger, LOG_MESSAGES
+from modules.geocode import geocode_patient_address
 from modules.google_utils import initialize_google_services
-from modules.db_utils import get_database_connection
+from modules.db_utils import get_database_connection, close_database_connection
 from modules import check_phone
 
 initialise_logger()
@@ -32,7 +34,9 @@ commands = {
     'CLEAN_ADDRESS': (clean_patient_address, pendulum.duration(hours=12),
               lambda t: t >= pendulum.time(19, 0)),  # Can run before 7am and after 8pm
     'CLEAN_PHONE': (clean_patient_phone, pendulum.duration(hours=12),
-                    lambda t: t >= pendulum.time(19, 0)),  # Can run before 7am and after 8pm
+                    lambda t: t >= pendulum.time(19, 0)),  # Can run after 7pm
+    'GEOCODE_ADDRESS': (geocode_patient_address, pendulum.duration(hours=1),
+                    lambda t: t >= pendulum.time(19, 0)),  # Can run after 7pm
 }
 
 def validate_commands_and_log_messages(commands):
@@ -119,7 +123,7 @@ def main():
     report_last_run_times()
 
     parser = argparse.ArgumentParser(description="Massey Smiles Admin Utility")
-    parser.add_argument('--action', choices=commands.keys(), help='Choose the action to perform')
+    parser.add_argument('--action', choices=list(commands.keys()) + ["ALL"], help='Choose the action to perform')
     args = parser.parse_args()
     # Set flags based on the argument or default behavior
     flags = {}
@@ -127,7 +131,10 @@ def main():
     initialize_google_services()
     get_database_connection()
 
-    actions_to_run = [args.action] if args.action else commands.keys()
+    if args.action == "ALL":
+        actions_to_run = commands.keys()
+    else:
+        actions_to_run = [args.action] if args.action else commands.keys()
 
     for action in actions_to_run:
         if args.action:
@@ -140,7 +147,7 @@ def main():
             commands[action][0]()
         else:
             logging.info(f"Skipping {action} action. Reason: {reason}")
-
+    close_database_connection()
 
 if __name__ == "__main__":
     main()

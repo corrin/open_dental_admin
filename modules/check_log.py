@@ -175,34 +175,37 @@ def process_log_check_and_send_email(debug=False):
     Scans the log file for errors or warnings and sends an email with the relevant logs.
     The subject is determined by the worst log level found.
     """
-    last_success_email_time = extract_last_run_time("Email sent:")
+    try:
+        last_success_email_time = get_last_run('EMAIL', 'SUCCESS')
 
-    relevant_logs, worst_log_level = extract_logs_since_last_email(last_success_email_time)
+        relevant_logs, worst_log_level = extract_logs_since_last_email(last_success_email_time)
 
-    # If no relevant logs are found, skip sending the email
-    if not relevant_logs:
-        logging.info("No relevant log entries to send.")
-        return
+        # If no relevant logs are found, skip sending the email
+        if not relevant_logs:
+            logging.info("No relevant log entries to send.")
+            return
 
-    # Determine the subject based on the worst log level
-    if worst_log_level == "ERROR":
-        subject = "ERROR in Logs"
-    elif worst_log_level == "WARNING":
-        subject = "WARNING in Logs"
-    else:
-        subject = "Log Report - NO ERRORS"
+        # Determine the subject based on the worst log level
+        if worst_log_level == "ERROR":
+            subject = "ERROR in Logs"
+        elif worst_log_level == "WARNING":
+            subject = "WARNING in Logs"
+        else:
+            subject = "Log Report - NO ERRORS"
 
-    # Combine the relevant logs into the email content
-    content = generate_log_email_content(relevant_logs)
+        # Combine the relevant logs into the email content
+        content = generate_log_email_content(relevant_logs)
 
-    # Send the email with the worst log level in the subject and log entries in the content
-    send_email(
-        email_subject=subject,
-        email_content=content,
-        debug_mode=debug
-    )
+        # Send the email with the worst log level in the subject and log entries in the content
+        send_email(
+            email_subject=subject,
+            email_content=content,
+            debug_mode=debug
+        )
+        logging.info(LOG_MESSAGES["EMAIL"]["SUCCESS"])
 
-    logging.info(f"Sent log email with subject: {subject}")
+    except Exception as e:
+        logging.error(LOG_MESSAGES["EMAIL"]["FAILURE"].format(error=str(e)))
 
 
 def get_last_run(log_category, log_status):
@@ -239,7 +242,7 @@ def report_last_run_times():
     """
     Report the last run time and status for each task.
     """
-    for task_name in LOG_MESSAGES.keys():
+    for task_name in sorted(LOG_MESSAGES.keys()):
         last_success = get_last_run(task_name, 'SUCCESS')
         last_failure = get_last_run(task_name, 'FAILURE')
 

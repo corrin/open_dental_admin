@@ -35,15 +35,45 @@ def get_database_connection(credentials_file="db_credentials.json"):
     global _db_connection, _db_cursor
     if _db_connection is None:
         try:
+            logging.info("Attempting to load database credentials.")
             db_config = load_db_credentials(credentials_file)
             db_config['converter_class'] = PendulumMySQLConverter
+            logging.info("Attempting to connect to the database server.")
             _db_connection = mysql.connector.connect(**db_config)
             _db_cursor = _db_connection.cursor(dictionary=True)
-            logging.info("Connected to the database.")
+
+            test_database_connection()
+
+            logging.info("Database connection validated and ready for use.")
         except mysql.connector.Error as e:
-            logging.error(f"Failed to connect to the database: {e}")
+            logging.error(f"Failed to connect to or validate the database: {e}")
+            _db_connection = None
+            _db_cursor = None
+            raise
+        except ValueError as ve:
+            logging.error(f"Validation failed: {ve}")
+            _db_connection = None
+            _db_cursor = None
             raise
     return _db_connection, _db_cursor
+
+def test_database_connection():
+    """Test if the database connection is correctly established by querying the userod table."""
+    global _db_cursor
+    try:
+        logging.info("Validating the database connection by selecting from opendental.userod.")
+        _db_cursor.execute("SELECT * FROM opendental.userod")
+        result = _db_cursor.fetchall()
+
+        # Verify that we got some rows back
+        if len(result) == 0:
+            logging.error("Validation failed: No rows returned from opendental.userod.")
+            raise ValueError("No rows returned from opendental.userod during validation.")
+
+        logging.info(f"Database validation successful: Retrieved {len(result)} rows from userod.")
+    except mysql.connector.Error as e:
+        logging.error(f"Error during database validation query: {e}")
+        raise
 
 def execute_query(query, params=None):
     """Execute a database query and return the result."""
