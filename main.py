@@ -9,7 +9,7 @@ import pendulum
 from modules.check_db_backup import process_backup_check
 from modules.calendar_sync import sync_calendar
 from modules.check_log import process_log_check_and_send_email, get_last_run, report_last_run_times
-from modules.check_phone import poll_phone
+#from modules.check_phone import poll_phone
 from modules.clean_patient_data import clean_patient_phone, clean_patient_address
 from modules.config import we_are_in_production, initialise_logger, LOG_MESSAGES
 from modules.geocode import geocode_patient_address
@@ -30,7 +30,7 @@ commands = {
     'CALENDAR': (sync_calendar, pendulum.duration(minutes=10), lambda _: True),
     'EMAIL': (process_log_check_and_send_email, pendulum.duration(hours=4),
               lambda t: t >= pendulum.time(20, 1)),  # Backup can only be checked after 8pm
-    'POLL_PHONE': (poll_phone, pendulum.duration(minutes=30), lambda _: False), # Currently we are not polling the phone
+    #'POLL_PHONE': (poll_phone, pendulum.duration(minutes=30), lambda _: False), # Currently we are not polling the phone
     'CLEAN_ADDRESS': (clean_patient_address, pendulum.duration(hours=12),
               lambda t: t >= pendulum.time(19, 0)),  # Can run before 7am and after 8pm
     'CLEAN_PHONE': (clean_patient_phone, pendulum.duration(hours=12),
@@ -122,6 +122,7 @@ def main():
     validate_commands_and_log_messages(commands)
     report_last_run_times()
 
+    tasks_successful = True
     parser = argparse.ArgumentParser(description="Massey Smiles Admin Utility")
     parser.add_argument('--action', choices=list(commands.keys()) + ["ALL"], help='Choose the action to perform')
     args = parser.parse_args()
@@ -144,10 +145,19 @@ def main():
 
         if should_run:
             logging.info(f"Running {action} action. Reason: {reason}")
-            commands[action][0]()
+            task_successful = commands[action][0]()
+            if not task_successful:
+                tasks_successful = False
         else:
             logging.info(f"Skipping {action} action. Reason: {reason}")
     close_database_connection()
+
+    if tasks_successful:
+        logging.info("All tasks completed successfully.")
+        sys.exit(0)
+    else:
+        logging.error("Some tasks failed. Please check the logs for details.")
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

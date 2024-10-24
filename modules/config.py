@@ -53,10 +53,10 @@ LOG_MESSAGES = {
         "SUCCESS": "Geocoding of addresses succeeded.",
         "FAILURE": "Geocoding of addresses failed.",
     },
-    "POLL_PHONE": {
-        "SUCCESS": "Polling the phone port was successful.",
-        "FAILURE": "Polling the phone port failed",
-    },
+    # "POLL_PHONE": {
+    #     "SUCCESS": "Polling the phone port was successful.",
+    #     "FAILURE": "Polling the phone port failed",
+    # },
     "BACKUP": {
         "SUCCESS": "Backup check succeeded.",
         "FAILURE": "Backup check failed.",
