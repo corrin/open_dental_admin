@@ -36,7 +36,7 @@ commands = {
     'CLEAN_PHONE': (clean_patient_phone, pendulum.duration(hours=12),
                     lambda t: t >= pendulum.time(19, 0)),  # Can run after 7pm
     'GEOCODE_ADDRESS': (geocode_patient_address, pendulum.duration(hours=1),
-                    lambda t: t >= pendulum.time(19, 0)),  # Can run after 7pm
+                    lambda _: True),  # Can run after 7pm
 }
 
 def validate_commands_and_log_messages(commands):
