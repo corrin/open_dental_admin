@@ -13,6 +13,7 @@ _db_cursor = None
 class PendulumMySQLConverter(MySQLConverter):
     def row_to_python(self, row, fields):
         row = super(PendulumMySQLConverter, self).row_to_python(row, fields)
+        row = list(row)
         for i, field in enumerate(fields):
             if field[1] == mysql.connector.FieldType.DATETIME:
                 if row[i] is not None:
@@ -38,7 +39,7 @@ def get_database_connection(credentials_file="db_credentials.json"):
             logging.info("Attempting to load database credentials.")
             db_config = load_db_credentials(credentials_file)
             db_config['converter_class'] = PendulumMySQLConverter
-            logging.info(f"Converter class in config: {db_config.get('converter_class')}")
+            db_config['use_pure'] = True
             logging.info("Attempting to connect to the database server.")
             _db_connection = mysql.connector.connect(**db_config)
             _db_cursor = _db_connection.cursor(dictionary=True)
