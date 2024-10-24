@@ -13,6 +13,7 @@ _db_cursor = None
 class PendulumMySQLConverter(MySQLConverter):
     def row_to_python(self, row, fields):
         row = super(PendulumMySQLConverter, self).row_to_python(row, fields)
+        row = list(row)
         for i, field in enumerate(fields):
             if field[1] == mysql.connector.FieldType.DATETIME:
                 if row[i] is not None:
