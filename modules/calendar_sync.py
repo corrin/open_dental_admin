@@ -278,7 +278,9 @@ def sync_calendar(debug_mode=False):
             handle_sync(operatory_key, gc_appts, od_appts, gc_calendar_id, dry_run=debug_mode)
         # If we reach here, the entire sync process succeeded
         logging.info(LOG_MESSAGES["CALENDAR"]["SUCCESS"])
+        return True
 
     except Exception as e:
         # If something goes wrong during the process, log the overall failure
         logging.error(LOG_MESSAGES["CALENDAR"]["FAILURE"].format(error=str(e)))
+        return False

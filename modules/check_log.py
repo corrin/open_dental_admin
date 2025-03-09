@@ -174,6 +174,9 @@ def process_log_check_and_send_email(debug=False):
     """
     Scans the log file for errors or warnings and sends an email with the relevant logs.
     The subject is determined by the worst log level found.
+    
+    Returns:
+        bool: True if the operation was successful, False otherwise.
     """
     try:
         last_success_email_time = get_last_run('EMAIL', 'SUCCESS')
@@ -183,7 +186,7 @@ def process_log_check_and_send_email(debug=False):
         # If no relevant logs are found, skip sending the email
         if not relevant_logs:
             logging.info("No relevant log entries to send.")
-            return
+            return True
 
         # Determine the subject based on the worst log level
         if worst_log_level == "ERROR":
@@ -203,9 +206,11 @@ def process_log_check_and_send_email(debug=False):
             debug_mode=debug
         )
         logging.info(LOG_MESSAGES["EMAIL"]["SUCCESS"])
+        return True
 
     except Exception as e:
         logging.error(LOG_MESSAGES["EMAIL"]["FAILURE"].format(error=str(e)))
+        return False
 
 
 def get_last_run(log_category, log_status):

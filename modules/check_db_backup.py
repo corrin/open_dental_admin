@@ -46,3 +46,4 @@ def process_backup_check(debug=False):
         logging.info(LOG_MESSAGES["BACKUP"]["SUCCESS"])  # Log success using LOG_MESSAGES
     else:
         logging.error(LOG_MESSAGES["BACKUP"]["FAILURE"])  # Log failure using LOG_MESSAGES
+    return success

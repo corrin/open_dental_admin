@@ -239,6 +239,8 @@ def geocode_patient_address():
             logging.info(LOG_MESSAGES['GEOCODE_ADDRESS']['SUCCESS'])
         else:
             logging.error(LOG_MESSAGES['GEOCODE_ADDRESS']['FAILURE'])
+        return success
     except Exception as e:
         logging.error(f"{LOG_MESSAGES['GEOCODE_ADDRESS']['FAILURE']} Error: {str(e)}")
+        return False
 

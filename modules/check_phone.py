@@ -31,6 +31,7 @@ def generate_phone_unresponsive_email(ip, last_check_time):
 
 def poll_phone(ip="192.168.192.199", port=10001, timeout=10, poll_interval=5, debug=False):
     at_command = "AT+CGMM\r"  # Safe command to query the phone's model
+    success = False
 
     try:
         # Create a socket object
@@ -56,7 +57,7 @@ def poll_phone(ip="192.168.192.199", port=10001, timeout=10, poll_interval=5, de
 
             # If successful, log that the phone responded
             logging.info(LOG_MESSAGES["POLL_PHONE"]["SUCCESS"].format(ip=ip, port=port))  # Use LOG_MESSAGES for success
-
+            success = True
         else:
             # Log failure to respond
             logging.error(LOG_MESSAGES["POLL_PHONE"]["FAILURE"].format(ip=ip, port=port))  # Use LOG_MESSAGES for failure
@@ -74,6 +75,7 @@ def poll_phone(ip="192.168.192.199", port=10001, timeout=10, poll_interval=5, de
     except Exception as e:
         # Log any unexpected error
         logging.error(LOG_MESSAGES["POLL_PHONE"]["ERROR"].format(error=str(e)))
-
+        success = False
     finally:
         sock.close()
+        return success

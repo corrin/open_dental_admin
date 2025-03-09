@@ -252,7 +252,9 @@ def clean_patient_address():
             logging.info(LOG_MESSAGES['CLEAN_ADDRESS']['SUCCESS'])
         else:
             logging.error(LOG_MESSAGES['CLEAN_ADDRESS']['FAILURE'])
+        return success
     except Exception as e:
         success = False
         logging.error(f"{LOG_MESSAGES['CLEAN_ADDRESS']['FAILURE']} Error: {str(e)}")
+        return False
 
