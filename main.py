@@ -88,7 +88,7 @@ def should_run_task(task_name):
         raise KeyError(f"Task '{task_name}' not found in commands dictionary")
 
     _, cooldown, time_window_func = commands[task_name]
-    now = pendulum.now()
+    now = pendulum.now("Pacific/Auckland")  # Use NZ timezone
 
     last_run_time = get_last_run(task_name, 'SUCCESS')
 
