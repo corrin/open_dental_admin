@@ -127,3 +127,4 @@ def send_email(email_subject, email_content, debug_mode=False, to=None):
         logging.info(f"Email sent: {sent_message['id']}")
     except errors.HttpError as error:
         logging.error(f"An error occurred while sending email: {error}")
+        raise

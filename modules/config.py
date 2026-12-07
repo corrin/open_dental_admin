@@ -11,7 +11,6 @@ import dns.resolver
 ENV = "PROD"
 LOG_FILE_NAME = "massey_smiles_admin_utility.log"
 debug_mode = False # Global
-_maps_api_key = None # Set in a config file as it is tied to the credit card
 
 # Production and testing IP addresses
 MASSEY_SMILES_IP = {
@@ -20,43 +19,16 @@ MASSEY_SMILES_IP = {
 }
 
 GOOGLE_SCOPES = [
-    "https://www.googleapis.com/auth/calendar",
     "https://www.googleapis.com/auth/drive",
     "https://www.googleapis.com/auth/gmail.send",
     "https://www.googleapis.com/auth/gmail.compose"
 ]
 
-CALENDAR_IDS = [
-    ("Andrea's Appointments", "1", "c_3t0vspg3kidn0amacrmauhfp84@group.calendar.google.com"),
-    ("Rebecca's Appointments", "2", "massey-smiles.co.nz_nk3lhedm7e777okbu847n68hkg@group.calendar.google.com"),
-    ("Mariam's Appointments", "3", "c_e2e2c60bef1073e8caae3645673807907f49b36d813521877d7ac8a697637ef8@group.calendar.google.com")
-]
-
 LOG_MESSAGES = {
-    "CLEAN_PHONE": {
-        "SUCCESS": "Patient Cleanup of mobile phone succeeded",
-        "FAILURE": "Patient Cleanup of mobile phone failed",
-    },
-    "CLEAN_ADDRESS": {
-        "SUCCESS": "Patient Cleanup of addresses succeeded",
-        "FAILURE": "Patient Cleanup of addresses failed",
-    },
     "EMAIL": {
         "SUCCESS": "Log Status Email sent successfully",
         "FAILURE": "Log Status Email failed to send",
     },
-    "CALENDAR": {
-        "SUCCESS": "Calendar sync completed successfully.",
-        "FAILURE": "Calendar sync failed. Error: {error}"
-    },
-    "GEOCODE_ADDRESS": {
-        "SUCCESS": "Geocoding of addresses succeeded.",
-        "FAILURE": "Geocoding of addresses failed.",
-    },
-    # "POLL_PHONE": {
-    #     "SUCCESS": "Polling the phone port was successful.",
-    #     "FAILURE": "Polling the phone port failed",
-    # },
     "BACKUP": {
         "SUCCESS": "Backup check succeeded.",
         "FAILURE": "Backup check failed.",

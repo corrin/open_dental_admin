@@ -7,15 +7,9 @@ import tempfile
 import pendulum
 
 from modules.check_db_backup import process_backup_check
-from modules.calendar_sync import sync_calendar
 from modules.check_log import process_log_check_and_send_email, get_last_run, report_last_run_times
-#from modules.check_phone import poll_phone
-from modules.clean_patient_data import clean_patient_phone, clean_patient_address
 from modules.config import we_are_in_production, initialise_logger, LOG_MESSAGES
-from modules.geocode import geocode_patient_address
 from modules.google_utils import initialize_google_services
-from modules.db_utils import get_database_connection, close_database_connection
-from modules import check_phone
 
 initialise_logger()
 
@@ -27,16 +21,8 @@ initialise_logger()
 commands = {
     'BACKUP': (process_backup_check, pendulum.duration(hours=4),
                lambda t: t >= pendulum.time(20, 1)),   # Backup can only be checked after 8pm
-    'CALENDAR': (sync_calendar, pendulum.duration(minutes=10), lambda _: True),
     'EMAIL': (process_log_check_and_send_email, pendulum.duration(hours=4),
               lambda t: t >= pendulum.time(20, 1)),  # Backup can only be checked after 8pm
-    #'POLL_PHONE': (poll_phone, pendulum.duration(minutes=30), lambda _: False), # Currently we are not polling the phone
-    'CLEAN_ADDRESS': (clean_patient_address, pendulum.duration(hours=12),
-              lambda t: t >= pendulum.time(19, 0)),  # Can run before 7am and after 8pm
-    'CLEAN_PHONE': (clean_patient_phone, pendulum.duration(hours=12),
-                    lambda t: t >= pendulum.time(19, 0)),  # Can run after 7pm
-    'GEOCODE_ADDRESS': (geocode_patient_address, pendulum.duration(hours=1),
-                    lambda _: True),  # Can run after 7pm
 }
 
 def validate_commands_and_log_messages(commands):
@@ -130,7 +116,6 @@ def main():
     flags = {}
 
     initialize_google_services()
-    get_database_connection()
 
     if args.action == "ALL":
         actions_to_run = commands.keys()
@@ -150,7 +135,6 @@ def main():
                 tasks_successful = False
         else:
             logging.info(f"Skipping {action} action. Reason: {reason}")
-    close_database_connection()
 
     if tasks_successful:
         logging.info("All tasks completed successfully.")
